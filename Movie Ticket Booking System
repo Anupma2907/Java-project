@@ -1,0 +1,495 @@
+import javax.swing.*;
+import java.awt.*;
+import java.awt.event.*;
+import java.io.*;
+import java.text.DecimalFormat;
+import java.text.SimpleDateFormat;
+import java.util.*;
+import java.util.List;
+import java.util.TimeZone;
+
+// ---------- Movie Class ----------
+class Movie {
+    private String name;
+    private double ticketPrice;
+    private ImageIcon poster;
+
+    public Movie(String name, double ticketPrice, ImageIcon poster) {
+        this.name = name;
+        this.ticketPrice = ticketPrice;
+        this.poster = poster;
+    }
+
+    public String getName() {
+        return name;
+    }
+
+    public double getTicketPrice() {
+        return ticketPrice;
+    }
+
+    public ImageIcon getPoster() {
+        return poster;
+    }
+
+    @Override
+    public String toString() {
+        return name + " (₹" + ticketPrice + ")";
+    }
+}
+
+// ---------- Screen Class ----------
+class Screen {
+    private String screenName;
+    private int rows;
+    private int cols;
+
+    public Screen(String screenName, int rows, int cols) {
+        this.screenName = screenName;
+        this.rows = rows;
+        this.cols = cols;
+    }
+
+    public int getRows() {
+        return rows;
+    }
+
+    public int getCols() {
+        return cols;
+    }
+
+    @Override
+    public String toString() {
+        return screenName;
+    }
+}
+
+// ---------- Location Class ----------
+class Location {
+    private String name;
+    private List<String> theatres;
+
+    public Location(String name, List<String> theatres) {
+        this.name = name;
+        this.theatres = theatres;
+    }
+
+    public String getName() {
+        return name;
+    }
+
+    public List<String> getTheatres() {
+        return theatres;
+    }
+
+    @Override
+    public String toString() {
+        return name;
+    }
+}
+
+// ---------- SeatType Enum ----------
+enum SeatType {
+    SILVER(0), GOLD(50), PLATINUM(100);
+
+    private final double extraPrice;
+
+    SeatType(double extraPrice) {
+        this.extraPrice = extraPrice;
+    }
+
+    public double getExtraPrice() {
+        return extraPrice;
+    }
+}
+
+// ---------- Main Class ----------
+public class MovieTicketBookingSystem {
+    private JFrame frame;
+    private JComboBox<Movie> movieCombo;
+    private JComboBox<Screen> screenCombo;
+    private JComboBox<String> timeCombo;
+    private JLabel posterLabel;
+    private JPanel seatsPanel;
+    private JLabel billLabel;
+
+    private JComboBox<Location> locationCombo;
+    private JComboBox<String> theatreCombo;
+    private JComboBox<SeatType> seatTypeCombo;
+
+    private List<Movie> movies = new ArrayList<>();
+    private List<Screen> screens = new ArrayList<>();
+    private Map<JToggleButton, Point> seatButtonMap = new HashMap<>();
+    private Map<String, boolean[][]> bookedSeatsMap = new HashMap<>();
+    private Map<String, List<String>> movieTimeSlots = new HashMap<>();
+
+    public MovieTicketBookingSystem() {
+        loadMovies();
+        initialize();
+    }
+
+    private void loadMovies() {
+        ImageIcon defaultPoster = new ImageIcon(new ImageIcon("poster_default.jpg").getImage().getScaledInstance(120, 160, Image.SCALE_SMOOTH));
+        movies.add(new Movie("Jawan", 200, defaultPoster));
+        movies.add(new Movie("RRR", 250, defaultPoster));
+        movies.add(new Movie("Kantara", 180, defaultPoster));
+        movies.add(new Movie("Pushpa 2", 300, defaultPoster));
+        movies.add(new Movie("Leo", 280, defaultPoster));
+        movies.add(new Movie("KGF Chapter 2", 320, defaultPoster));
+        movies.add(new Movie("Pathaan", 270, defaultPoster));
+        movies.add(new Movie("Animal", 290, defaultPoster));
+        movies.add(new Movie("Dunki", 250, defaultPoster));
+        movies.add(new Movie("Bahubali: The Conclusion", 350, defaultPoster));
+        movies.add(new Movie("Vikram", 260, defaultPoster));
+
+        screens.add(new Screen("PVR - Screen 1", 5, 8));
+        screens.add(new Screen("INOX - Screen 2", 6, 10));
+        screens.add(new Screen("Cinepolis - Screen 3", 7, 10));
+
+        movieTimeSlots.put("Jawan", Arrays.asList("10:00 AM", "2:00 PM", "6:00 PM"));
+        movieTimeSlots.put("RRR", Arrays.asList("11:00 AM", "3:00 PM", "7:00 PM"));
+        movieTimeSlots.put("Kantara", Arrays.asList("9:00 AM", "1:00 PM", "5:00 PM"));
+        movieTimeSlots.put("Pushpa 2", Arrays.asList("12:00 PM", "4:00 PM", "8:00 PM"));
+        movieTimeSlots.put("Leo", Arrays.asList("10:30 AM", "2:30 PM", "6:30 PM"));
+        movieTimeSlots.put("KGF Chapter 2", Arrays.asList("9:30 AM", "1:30 PM", "5:30 PM"));
+        movieTimeSlots.put("Pathaan", Arrays.asList("10:00 AM", "3:00 PM", "7:00 PM"));
+        movieTimeSlots.put("Animal", Arrays.asList("11:30 AM", "3:30 PM", "8:00 PM"));
+        movieTimeSlots.put("Dunki", Arrays.asList("9:00 AM", "12:30 PM", "4:30 PM", "8:30 PM"));
+        movieTimeSlots.put("Bahubali: The Conclusion", Arrays.asList("10:00 AM", "2:00 PM", "6:00 PM"));
+        movieTimeSlots.put("Vikram", Arrays.asList("11:00 AM", "3:00 PM", "7:00 PM"));
+    }
+
+    private void initialize() {
+        frame = new JFrame("🎬 Movie Ticket Booking System");
+        frame.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
+        frame.setSize(1100, 750);
+        frame.setLayout(new BorderLayout());
+
+        JPanel topPanel = new JPanel(new FlowLayout());
+
+        // Location & Theatre
+        locationCombo = new JComboBox<>();
+        theatreCombo = new JComboBox<>();
+        seatTypeCombo = new JComboBox<>(SeatType.values());
+        loadLocations(locationCombo, theatreCombo);
+        locationCombo.addActionListener(e -> updateTheatres());
+
+        topPanel.add(new JLabel("Location:"));
+        topPanel.add(locationCombo);
+        topPanel.add(new JLabel("Theatre:"));
+        topPanel.add(theatreCombo);
+        topPanel.add(new JLabel("Seat Type:"));
+        topPanel.add(seatTypeCombo);
+
+        // Movie, Screen, Time
+        movieCombo = new JComboBox<>(movies.toArray(new Movie[0]));
+        screenCombo = new JComboBox<>(screens.toArray(new Screen[0]));
+        timeCombo = new JComboBox<>();
+        posterLabel = new JLabel();
+        posterLabel.setPreferredSize(new Dimension(130, 180));
+
+        movieCombo.addActionListener(e -> {
+            updateTimeSlots();
+            updatePoster();
+        });
+
+        JButton loadSeatsBtn = new JButton("Load Seats");
+        loadSeatsBtn.addActionListener(e -> drawSeats());
+
+        JButton viewBookingsBtn = new JButton("View All Bookings");
+        viewBookingsBtn.addActionListener(e -> viewAllBookings());
+
+        JButton clearBookingsBtn = new JButton("Clear All Bookings");
+        clearBookingsBtn.addActionListener(e -> clearAllBookings());
+
+        JButton cancelBookingBtn = new JButton("Cancel Booking");
+        cancelBookingBtn.addActionListener(e -> cancelBooking());
+
+        topPanel.add(new JLabel("Movie:"));
+        topPanel.add(movieCombo);
+        topPanel.add(new JLabel("Screen:"));
+        topPanel.add(screenCombo);
+        topPanel.add(new JLabel("Show Time:"));
+        topPanel.add(timeCombo);
+        topPanel.add(loadSeatsBtn);
+        topPanel.add(viewBookingsBtn);
+        topPanel.add(clearBookingsBtn);
+        topPanel.add(cancelBookingBtn);
+
+        JPanel movieInfoPanel = new JPanel(new BorderLayout());
+        movieInfoPanel.add(topPanel, BorderLayout.CENTER);
+        movieInfoPanel.add(posterLabel, BorderLayout.EAST);
+
+        frame.add(movieInfoPanel, BorderLayout.NORTH);
+
+        seatsPanel = new JPanel();
+        frame.add(seatsPanel, BorderLayout.CENTER);
+
+        JPanel bottomPanel = new JPanel(new FlowLayout());
+        JButton bookBtn = new JButton("Book Selected");
+        JButton resetBtn = new JButton("Reset Seats");
+        billLabel = new JLabel("Bill: ₹0.00");
+
+        bookBtn.addActionListener(e -> bookSelectedSeats());
+        resetBtn.addActionListener(e -> drawSeats());
+
+        bottomPanel.add(bookBtn);
+        bottomPanel.add(resetBtn);
+        bottomPanel.add(billLabel);
+        frame.add(bottomPanel, BorderLayout.SOUTH);
+
+        updateTimeSlots();
+        updatePoster();
+        frame.setVisible(true);
+    }
+
+    // ---------- Location & Theatre ----------
+    private void loadLocations(JComboBox<Location> locBox, JComboBox<String> theatreBox) {
+        List<Location> locations = new ArrayList<>();
+        locations.add(new Location("Delhi", Arrays.asList("PVR Saket", "DT Cinemas", "Inox Nehru Place")));
+        locations.add(new Location("Mumbai", Arrays.asList("PVR Phoenix", "Cinepolis Andheri", "INOX Thane")));
+        locations.add(new Location("Bangalore", Arrays.asList("PVR Orion", "INOX Forum", "Cinepolis Meenakshi")));
+
+        for (Location l : locations) locBox.addItem(l);
+        updateTheatres();
+    }
+
+    private void updateTheatres() {
+        theatreCombo.removeAllItems();
+        Location selected = (Location) locationCombo.getSelectedItem();
+        if (selected != null) {
+            for (String t : selected.getTheatres()) theatreCombo.addItem(t);
+        }
+    }
+
+    // ---------- Poster & Time ----------
+    private void updatePoster() {
+        Movie selectedMovie = (Movie) movieCombo.getSelectedItem();
+        if (selectedMovie != null && selectedMovie.getPoster() != null) {
+            posterLabel.setIcon(selectedMovie.getPoster());
+        } else posterLabel.setIcon(null);
+    }
+
+    private void updateTimeSlots() {
+        timeCombo.removeAllItems();
+        Movie selectedMovie = (Movie) movieCombo.getSelectedItem();
+        if (selectedMovie != null) {
+            List<String> slots = movieTimeSlots.get(selectedMovie.getName());
+            if (slots != null) {
+                for (String slot : slots) timeCombo.addItem(slot);
+            }
+        }
+    }
+
+    // ---------- Seat Drawing ----------
+    private boolean[][] getBookedSeatsFor(String movie, String screen, String time, int rows, int cols) {
+        String key = movie + "-" + screen + "-" + time;
+        bookedSeatsMap.putIfAbsent(key, new boolean[rows][cols]);
+        return bookedSeatsMap.get(key);
+    }
+
+    private void drawSeats() {
+        seatsPanel.removeAll();
+        seatButtonMap.clear();
+
+        Movie movie = (Movie) movieCombo.getSelectedItem();
+        Screen screen = (Screen) screenCombo.getSelectedItem();
+        String time = (String) timeCombo.getSelectedItem();
+        if (movie == null || screen == null || time == null) return;
+
+        int rows = screen.getRows();
+        int cols = screen.getCols();
+        boolean[][] bookedSeats = getBookedSeatsFor(movie.getName(), screen.toString(), time, rows, cols);
+
+        JPanel theaterPanel = new JPanel(new BorderLayout(10, 10));
+        JLabel screenLabel = new JLabel("SCREEN", SwingConstants.CENTER);
+        screenLabel.setFont(new Font("SansSerif", Font.BOLD, 22));
+        screenLabel.setForeground(Color.BLUE);
+        theaterPanel.add(screenLabel, BorderLayout.NORTH);
+
+        JPanel legendPanel = new JPanel(new FlowLayout());
+        legendPanel.add(createLegendBox(Color.LIGHT_GRAY, "Available"));
+        legendPanel.add(createLegendBox(Color.GREEN, "Selected"));
+        legendPanel.add(createLegendBox(Color.RED, "Booked"));
+        theaterPanel.add(legendPanel, BorderLayout.SOUTH);
+
+        JPanel gridPanel = new JPanel(new GridLayout(rows, cols, 5, 5));
+        for (int i = 0; i < rows; i++) {
+            for (int j = 0; j < cols; j++) {
+                JToggleButton btn = new JToggleButton((i + 1) + "-" + (j + 1));
+                btn.setPreferredSize(new Dimension(50, 35));
+                btn.setFont(new Font("SansSerif", Font.PLAIN, 10));
+                btn.setBackground(Color.LIGHT_GRAY);
+
+                if (bookedSeats[i][j]) {
+                    btn.setEnabled(false);
+                    btn.setBackground(Color.RED);
+                }
+
+                int row = i, col = j;
+                btn.addItemListener(e -> {
+                    if (btn.isSelected()) btn.setBackground(Color.GREEN);
+                    else if (!bookedSeats[row][col]) btn.setBackground(Color.LIGHT_GRAY);
+                });
+
+                seatButtonMap.put(btn, new Point(i, j));
+                gridPanel.add(btn);
+            }
+        }
+
+        theaterPanel.add(gridPanel, BorderLayout.CENTER);
+        seatsPanel.setLayout(new BorderLayout());
+        seatsPanel.add(theaterPanel, BorderLayout.CENTER);
+        seatsPanel.revalidate();
+        seatsPanel.repaint();
+    }
+
+    private JPanel createLegendBox(Color color, String label) {
+        JPanel panel = new JPanel(new FlowLayout(FlowLayout.LEFT, 5, 0));
+        JLabel box = new JLabel("     ");
+        box.setOpaque(true);
+        box.setBackground(color);
+        panel.add(box);
+        panel.add(new JLabel(label));
+        return panel;
+    }
+
+    // ---------- Booking ----------
+    private void bookSelectedSeats() {
+        Movie movie = (Movie) movieCombo.getSelectedItem();
+        Screen screen = (Screen) screenCombo.getSelectedItem();
+        String time = (String) timeCombo.getSelectedItem();
+        SeatType seatType = (SeatType) seatTypeCombo.getSelectedItem();
+        if (movie == null || screen == null || time == null || seatType == null) return;
+
+        boolean[][] bookedSeats = getBookedSeatsFor(movie.getName(), screen.toString(), time, screen.getRows(), screen.getCols());
+        double total = 0.0;
+        List<String> seatList = new ArrayList<>();
+
+        for (Map.Entry<JToggleButton, Point> entry : seatButtonMap.entrySet()) {
+            JToggleButton btn = entry.getKey();
+            Point p = entry.getValue();
+            if (btn.isSelected() && btn.isEnabled()) {
+                bookedSeats[p.x][p.y] = true;
+                btn.setEnabled(false);
+                btn.setBackground(Color.RED);
+                seatList.add((p.x + 1) + "-" + (p.y + 1));
+                total += movie.getTicketPrice() + seatType.getExtraPrice();
+            }
+        }
+
+        if (total <= 0) return;
+
+        // Payment simulation
+        String method = choosePaymentMethod();
+        if (method == null) return;
+
+        DecimalFormat df = new DecimalFormat("0.00");
+        billLabel.setText("Bill: ₹" + df.format(total));
+
+        saveBookingToFile(movie, screen, time, seatList, total, seatType, method);
+        showTicketSummary(movie, screen, time, seatList, total, seatType, method);
+    }
+
+    private String choosePaymentMethod() {
+        Object[] options = {"UPI", "Credit Card", "NetBanking"};
+        String method = (String) JOptionPane.showInputDialog(frame, "Choose Payment Method", "Payment", JOptionPane.PLAIN_MESSAGE, null, options, "UPI");
+        if (method != null) JOptionPane.showMessageDialog(frame, "Payment Successful via " + method + " ✔");
+        return method;
+    }
+
+    private void saveBookingToFile(Movie movie, Screen screen, String time, List<String> seats, double total, SeatType seatType, String method) {
+        try (PrintWriter writer = new PrintWriter(new FileWriter("bookings.txt", true))) {
+            writer.println("Movie: " + movie.getName() + ", Screen: " + screen + ", Time: " + time
+                    + ", Seats: " + seats + ", SeatType: " + seatType + ", Payment: " + method
+                    + ", Total: ₹" + total + ", Date: " + getCurrentTimeIST());
+        } catch (IOException e) {
+            JOptionPane.showMessageDialog(frame, "Error saving booking data!");
+        }
+    }
+
+    private void showTicketSummary(Movie movie, Screen screen, String time, List<String> seats, double total, SeatType seatType, String method) {
+        String summary = "🎟 Ticket Summary\n\n"
+                + "Movie: " + movie.getName() + "\n"
+                + "Screen: " + screen + "\n"
+                + "Show Time: " + time + "\n"
+                + "Seats: " + seats + "\n"
+                + "Seat Type: " + seatType + "\n"
+                + "Payment Method: " + method + "\n"
+                + "Total Amount: ₹" + total + "\n"
+                + "Booking Time: " + getCurrentTimeIST();
+        JOptionPane.showMessageDialog(frame, summary, "Booking Confirmed", JOptionPane.INFORMATION_MESSAGE);
+    }
+
+    // ---------- View / Clear / Cancel ----------
+    private void viewAllBookings() {
+        File file = new File("bookings.txt");
+        if (!file.exists() || file.length() == 0) {
+            JOptionPane.showMessageDialog(frame, "No bookings found!");
+            return;
+        }
+        try (BufferedReader reader = new BufferedReader(new FileReader(file))) {
+            JTextArea textArea = new JTextArea(20, 60);
+            textArea.read(reader, null);
+            textArea.setEditable(false);
+            JScrollPane scrollPane = new JScrollPane(textArea);
+            JOptionPane.showMessageDialog(frame, scrollPane, "All Bookings", JOptionPane.INFORMATION_MESSAGE);
+        } catch (IOException e) {
+            JOptionPane.showMessageDialog(frame, "Error reading bookings file!");
+        }
+    }
+
+    private void clearAllBookings() {
+        int confirm = JOptionPane.showConfirmDialog(frame,
+                "Are you sure you want to delete all bookings?", "Confirm Delete", JOptionPane.YES_NO_OPTION);
+        if (confirm == JOptionPane.YES_OPTION) {
+            File file = new File("bookings.txt");
+            if (file.exists()) {
+                file.delete();
+                JOptionPane.showMessageDialog(frame, "All bookings cleared successfully!");
+            }
+        }
+    }
+
+    private void cancelBooking() {
+        String input = JOptionPane.showInputDialog(frame,
+                "Enter Movie Name to Cancel Seats:");
+        if (input == null || input.isEmpty()) return;
+        File file = new File("bookings.txt");
+        if (!file.exists()) {
+            JOptionPane.showMessageDialog(frame, "No booking records found!");
+            return;
+        }
+        File temp = new File("temp.txt");
+        boolean found = false;
+        try (BufferedReader br = new BufferedReader(new FileReader(file));
+             PrintWriter pw = new PrintWriter(new FileWriter(temp))) {
+            String line;
+            while ((line = br.readLine()) != null) {
+                if (line.contains("Movie: " + input)) {
+                    found = true;
+                    continue;
+                }
+                pw.println(line);
+            }
+        } catch (Exception e) {
+            JOptionPane.showMessageDialog(frame, "Error cancelling booking!");
+        }
+        file.delete();
+        temp.renameTo(file);
+        JOptionPane.showMessageDialog(frame,
+                found ? "Booking Cancelled Successfully!" : "No booking found!");
+    }
+
+    // ---------- Utility ----------
+    private String getCurrentTimeIST() {
+        SimpleDateFormat sdf = new SimpleDateFormat("dd MMM yyyy, hh:mm:ss a");
+        sdf.setTimeZone(TimeZone.getTimeZone("Asia/Kolkata"));
+        return sdf.format(new Date());
+    }
+
+    public static void main(String[] args) {
+        try { UIManager.setLookAndFeel(UIManager.getSystemLookAndFeelClassName()); } catch (Exception ignored) {}
+        SwingUtilities.invokeLater(MovieTicketBookingSystem::new);
+    }
+}
